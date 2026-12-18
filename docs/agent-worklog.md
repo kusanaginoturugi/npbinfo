@@ -1,5 +1,16 @@
 # Agent Worklog
 
+## 2026-12-18: 依存の更新と undici override の撤去
+
+- 開発用ツールの `concurrently` が `dependencies` に入っていたため `devDependencies` へ移し、10.1.0 へ更新した。
+- 直接依存を最新リリースへ更新。`@cloudflare/puppeteer` 3.0.0、`wrangler` 4.176.0、`vite` 8.4.4、`eslint` 10.17.0、`react` / `react-dom` 19.3.1 など。
+- `@cloudflare/vite-plugin` は 1.72.3 に留めた。2.x は `wrangler.jsonc` を読まず `cloudflare.config.ts` を要求する（`npx cf migrate --wrangler-config wrangler.jsonc` で移行）ため、設定移行は別作業とする。
+- wrangler / miniflare が `undici` 8.13.1 を要求するようになり、2026-10-24 の override（7.30.1 固定）は不要かつ古い版への強制になっていたため外した。
+- `npm audit` は更新前の 21 件（重大 2、高 11、中 8）から中 4 件へ減少。残りは `vite-plugin-pwa` → `workbox-build` → `glob` / `minimatch` の開発依存経路で、修正案は `vite-plugin-pwa` 1.1.0 へのダウングレードのため適用していない。`npm audit --omit=dev` は 0 件。
+- `npm ci`、`npm test`（11 件成功）、`npm run build`、3 Worker の `wrangler deploy --dry-run` は成功。`npx eslint .` は以前と同じ 21 エラー・3 警告。
+- og-worker の `@cloudflare/puppeteer` 3.0 は `nodejs_compat` 付きの設定と `launch(env.BROWSER)` の API が合うことだけ確認した。Browser Rendering を使う実行は未確認のため、次に使う前に `npm run dev:og` か本番の OGP 生成で確認する。
+- デプロイはしていない。
+
 ## 2026-10-24: 開発依存のセキュリティ更新
 
 - `devDependencies` 13 件を npm の最新リリースへ更新。`vite-plugin-pwa` は 2.0.0、`eslint` / `@eslint/js` は 10 系へ更新した。
