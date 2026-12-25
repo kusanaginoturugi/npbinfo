@@ -225,3 +225,13 @@ curl -X POST \
 | `/methodology/home-run-park-factor` | 本塁打の球場補正の計算方法・出典 |
 
 画面 URL は History API で切り替わり、ブラウザの戻る・進むと直リンクに対応する。
+
+## ローカル LLM での一括生成
+
+`npbinfo` と `llamacpp-settings` を同じ親ディレクトリに置く。別の配置では `LLM_BATCH_LIB` に `llamacpp-settings/bin/llm-batch.sh` の絶対パスを指定する。`LLM_MODEL` には `~/.config/llama.cpp/models.ini` の `hf` プリセット名か GGUF のパスを使う。
+
+- スレ要約は `LLM_BASE_URL` を省略すると、最初の要約時に専用サーバーを起動する。
+- AI コメントは既定の Gemini に加え、`LLM_BASE_URL=local` で専用サーバーを使える。ローカル実行時は `LLM_API_KEY` を省略できる。
+- モデル比較は `MODELS=local:gemma-4-12b-it-qat-imatrix` のように指定する。`LLM_LOCAL_BASE_URL` を指定すると既存の API に接続する。
+
+専用サーバーは処理終了時に停止する。同じモデルのバッチは順番待ちになり、`LLM_BATCH_BUSY=fail` で即終了（終了コード 75）に変更できる。常駐サーバー（既定 `http://127.0.0.1:8080`、`LLM_ROUTER_URL` で変更可能）で同じモデルがロード中・ロード済み・スリープ中の場合や、状態を確認できない場合は起動を見送る。

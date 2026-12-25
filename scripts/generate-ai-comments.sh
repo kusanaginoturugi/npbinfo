@@ -7,8 +7,8 @@
 #   LLM_API_KEY     LLM の API キー（llama.cpp なら任意の文字列で可）
 #   REFRESH_TOKEN   Worker の ingest 認証トークン（wrangler secret と同じ値）
 # 任意環境変数:
-#   LLM_BASE_URL    OpenAI 互換エンドポイント。既定は Gemini。
-#                   llama.cpp に切り替えるときは http://localhost:8080/v1 など。
+#   LLM_BASE_URL    既定は Gemini。local ならバッチ専用 llama-server。
+#                   local の場合は LLM_MODEL に models.ini の名前を指定する。
 #   LLM_MODEL       既定 models/gemini-3.5-flash（Gemini は models/ プレフィックス必須）
 #   NPBINFO_BASE_URL 既定 https://npbinfo.kusanaginoturugi.workers.dev
 #   YEAR            既定 今年
@@ -35,13 +35,19 @@ set -eu
 
 DRY_RUN="${DRY_RUN:-}"
 if [ -z "$DRY_RUN" ]; then
-  : "${LLM_API_KEY:?LLM_API_KEY を設定してください}"
+  if [ "${LLM_BASE_URL:-}" != local ]; then
+    : "${LLM_API_KEY:?LLM_API_KEY を設定してください}"
+  fi
   : "${REFRESH_TOKEN:?REFRESH_TOKEN を設定してください}"
 fi
 LLM_BASE_URL="${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}"
 # 注意: Gemini は古いモデルを新規ユーザーに順次閉じる。使えなくなったら
 # /v1beta/openai/models で一覧を確認して差し替える（models/ プレフィックス必須）。
-LLM_MODEL="${LLM_MODEL:-models/gemini-3.5-flash}"
+if [ "$LLM_BASE_URL" = local ]; then
+  LLM_MODEL="${LLM_MODEL:-gemma-4-12b-it-qat-imatrix}"
+else
+  LLM_MODEL="${LLM_MODEL:-models/gemini-3.5-flash}"
+fi
 NPBINFO_BASE_URL="${NPBINFO_BASE_URL:-https://npbinfo.kusanaginoturugi.workers.dev}"
 YEAR="${YEAR:-$(date +%Y)}"
 LLM_SLEEP="${LLM_SLEEP:-5}"
@@ -286,6 +292,10 @@ generate_and_push() {
     return 0
   fi
 
+  if [ "$LLM_BASE_URL" = local ]; then
+    start_batch_llm "$LLM_MODEL"
+    LLM_API_KEY=dummy
+  fi
   content=$(generate_comment "$system" "$prompt" || true)
   if [ -z "$content" ]; then
     echo "error: $label の生成に失敗" >&2
@@ -304,6 +314,9 @@ generate_and_push() {
 
 if [ -z "$DRY_RUN" ]; then
   check_ingest_auth
+  if [ "$LLM_BASE_URL" = local ]; then
+    . "${LLM_BATCH_LIB:-$SCRIPT_DIR/../../llamacpp-settings/bin/llm-batch.sh}"
+  fi
 fi
 
 # ─── schedule: 今日の見所（リーグ別に1本ずつ、担当はそのリーグのキャラ） ──
@@ -430,7 +443,7 @@ if subject_enabled stadium; then
   SCHEDULE_JSON=$(curl -fsS "$NPBINFO_BASE_URL/api/schedule/$(date +%Y-%m)")
   STADIUM_USED=''
   stadium_tmp=$(mktemp)
-  trap 'rm -f "$stadium_tmp"' EXIT
+  trap 'rm -f "$stadium_tmp"; if [ -n "${batch_locked:-}" ]; then stop_batch_llm; fi' EXIT
 
   stadium_rows=$(node --input-type=module -e "
 import { pathToFileURL } from 'node:url';
@@ -485,4 +498,5 @@ STADIUM_EOF
 
   rm -f "$stadium_tmp"
   trap - EXIT
+  if [ -n "${batch_locked:-}" ]; then stop_batch_llm; fi
 fi

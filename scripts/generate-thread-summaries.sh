@@ -7,8 +7,8 @@
 # 必須環境変数:
 #   REFRESH_TOKEN   Worker の ingest 認証トークン（DRY_RUN 時は不要）
 # 任意環境変数:
-#   LLM_BASE_URL    OpenAI 互換エンドポイント。既定 http://localhost:8080/v1（llama.cpp）
-#   LLM_MODEL       既定 translategemma-12b
+#   LLM_BASE_URL    OpenAI 互換エンドポイント。未指定ならバッチ専用 llama-server を起動
+#   LLM_MODEL       既定 gemma-4-12b-it-qat-imatrix
 #   LLM_API_KEY     llama.cpp では不要（既定 dummy）。クラウドに向けるときだけ設定
 #   NPBINFO_BASE_URL 既定 https://npbinfo.kusanaginoturugi.workers.dev
 #   THREADS_LIMIT   まとめ対象のスレ数（勢い順の上位、API 上限 30）。既定 30
@@ -26,8 +26,7 @@ DRY_RUN="${DRY_RUN:-}"
 if [ -z "$DRY_RUN" ]; then
   : "${REFRESH_TOKEN:?REFRESH_TOKEN を設定してください}"
 fi
-LLM_BASE_URL="${LLM_BASE_URL:-http://localhost:8080/v1}"
-LLM_MODEL="${LLM_MODEL:-translategemma-12b}"
+LLM_MODEL="${LLM_MODEL:-gemma-4-12b-it-qat-imatrix}"
 LLM_API_KEY="${LLM_API_KEY:-dummy}"
 NPBINFO_BASE_URL="${NPBINFO_BASE_URL:-https://npbinfo.kusanaginoturugi.workers.dev}"
 THREADS_LIMIT="${THREADS_LIMIT:-30}"
@@ -115,6 +114,10 @@ for i in $(seq 0 $((THREADS_LIMIT - 1))); do
     continue
   fi
 
+  if [ -z "${LLM_BASE_URL:-}" ]; then
+    . "${LLM_BATCH_LIB:-$SCRIPT_DIR/../../llamacpp-settings/bin/llm-batch.sh}"
+    start_batch_llm "$LLM_MODEL"
+  fi
   content=$(generate_summary "$prompt" || true)
   if [ -z "$content" ]; then
     echo "error: 生成に失敗: $title" >&2

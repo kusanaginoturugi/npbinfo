@@ -10,6 +10,7 @@
 #   MODELS    比較対象。空白区切りの provider:model。provider は
 #             gemini / openai / anthropic / local（llama.cpp）。既定:
 #             "gemini:models/gemini-3.5-flash openai:gpt-5.5 anthropic:claude-fable-5"
+#   LLM_LOCAL_BASE_URL  指定時のみ既存の OpenAI 互換 API を使う。既定はモデルごとに専用サーバーを起動。
 #   SUBJECT   schedule（今日の見所、既定）か stats:batting:cl 形式
 #   PERSONA   キャラ slug。既定はランダムに1人選び、全モデル共通で使う
 #   NPBINFO_BASE_URL / YEAR / PROMPTS_DIR は generate-ai-comments.sh と同じ
@@ -162,7 +163,14 @@ for entry in $MODELS; do
       : "${LLM_API_KEY_CLAUDE:?LLM_API_KEY_CLAUDE を設定してください}"
       output=$(call_anthropic "$model") ;;
     local)
-      output=$(call_openai_compat "${LLM_LOCAL_BASE_URL:-http://localhost:8080/v1}" dummy "$model") ;;
+      if [ -n "${LLM_LOCAL_BASE_URL:-}" ]; then
+        output=$(call_openai_compat "$LLM_LOCAL_BASE_URL" dummy "$model")
+      else
+        . "${LLM_BATCH_LIB:-$SCRIPT_DIR/../../llamacpp-settings/bin/llm-batch.sh}"
+        start_batch_llm "$model"
+        output=$(call_openai_compat "$LLM_BASE_URL" dummy "$model")
+        stop_batch_llm
+      fi ;;
     *)
       output="(不明な provider: $provider)" ;;
   esac
